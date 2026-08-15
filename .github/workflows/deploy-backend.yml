@@ -1,15 +1,15 @@
-name: Frontend CI/CD
+name: Backend CI/CD
 
 on:
   push:
     branches: [ "main" ]
 
 jobs:
-  build-deploy-frontend:
+  build-deploy-backend:
     runs-on: ubuntu-latest
 
     steps:
-    - name: Checkout frontend repo
+    - name: Checkout backend repo
       uses: actions/checkout@v3
 
     - name: Configure AWS credentials
@@ -22,15 +22,21 @@ jobs:
     - name: Login to Amazon ECR
       uses: aws-actions/amazon-ecr-login@v1
 
-    - name: Build and push frontend image
+    - name: Build and push backend image
       run: |
-        docker build -t ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/frontend:latest .
-        docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/frontend:latest
+        docker build -t ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/backend:latest .
+        docker push ${{ secrets.AWS_ACCOUNT_ID }}.dkr.ecr.${{ secrets.AWS_REGION }}.amazonaws.com/backend:latest
 
-    - name: Deploy frontend to EKS
-      uses: aws-actions/eks-kubectl@v1
-      with:
-        cluster-name: ${{ secrets.EKS_CLUSTER }}
-        region: ${{ secrets.AWS_REGION }}
-        manifests: |
-          k8s/frontend.yaml
+    - name: Install kubectl
+      run: |
+        curl -o kubectl https://amazon-eks.s3.us-west-2.amazonaws.com/1.29.0/2024-04-12/bin/linux/amd64/kubectl
+        chmod +x ./kubectl
+        sudo mv ./kubectl /usr/local/bin/kubectl
+
+    - name: Update kubeconfig
+      run: |
+        aws eks update-kubeconfig --region ${{ secrets.AWS_REGION }} --name ${{ secrets.EKS_CLUSTER }}
+
+    - name: Deploy backend
+      run: |
+        kubectl apply -f k8s/backend.yaml || kubectl rollout undo deployment backend-deployment
